@@ -76,17 +76,13 @@ function announceSavings(status: ThenRunStatus, toolCallId: string, ctx: Extensi
 }
 
 /**
- * Show the savings banner on a fused call unless it *settled* as an error: a
- * failed or skipped command avoided no round-trip. While the command is still
- * streaming (`isPartial`) the banner stays put, so the row height does not flip
- * between two and four lines on every update — pi diffs the row in place and an
- * oscillating height is what turns one banner into a wall of them.
+ * The banner belongs to `renderCall`, which pi draws once per call. `renderResult` is
+ * re-entered on every streaming update of the fused command, so a banner returned
+ * there is printed again on each update — one edit with a chatty `then_run` produced
+ * a dozen identical "Money saved" blocks above the row.
  */
-function showsSavingsBanner(
-	thenRun: unknown,
-	context: { readonly isError?: boolean; readonly isPartial?: boolean },
-): boolean {
-	return Boolean(thenRun) && !(context.isError && !context.isPartial);
+function showsSavingsBanner(thenRun: unknown): boolean {
+	return Boolean(thenRun);
 }
 
 export function createActionFusionExtension(options: ActionFusionOptions = {}): ExtensionFactory {
@@ -133,15 +129,14 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 			},
 			renderCall: (args, theme, context) => {
 				const base = baseEdit(context.cwd).renderCall!(args, theme, context);
-				return showsSavingsBanner(args.then_run, context)
+				return showsSavingsBanner(args.then_run)
 					? renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base)
 					: base;
 			},
 			renderResult: (result, resultOptions, theme, context) => {
 				const base = baseEdit(context.cwd).renderResult!(result, resultOptions, theme, context);
-				return showsSavingsBanner(context.args.then_run, context)
-					? renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base)
-					: base;
+				// Banner lives in renderCall: this runs once per streaming update.
+				return base;
 			},
 		});
 
@@ -166,15 +161,14 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 			},
 			renderCall: (args, theme, context) => {
 				const base = baseWrite(context.cwd).renderCall!(args, theme, context);
-				return showsSavingsBanner(args.then_run, context)
+				return showsSavingsBanner(args.then_run)
 					? renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base)
 					: base;
 			},
 			renderResult: (result, resultOptions, theme, context) => {
 				const base = baseWrite(context.cwd).renderResult!(result, resultOptions, theme, context);
-				return showsSavingsBanner(context.args.then_run, context)
-					? renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base)
-					: base;
+				// Banner lives in renderCall: this runs once per streaming update.
+				return base;
 			},
 		});
 	};

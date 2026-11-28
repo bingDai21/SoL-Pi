@@ -164,7 +164,7 @@ describe("action fusion then_run", () => {
 		expect(componentText(plain)).not.toContain("Money saved · 1 model round-trip avoided");
 	});
 
-	it("drops the savings banner once a fused call settles as an error", () => {
+	it("keeps the savings banner in renderCall so streamed updates cannot repeat it", () => {
 		const { edit, write } = loadFusedTools();
 		const cases = [
 			{
@@ -205,10 +205,10 @@ describe("action fusion then_run", () => {
 
 			const succeeded = render(false);
 			expect(succeeded.call).toContain("Money saved · 1 model round-trip avoided");
-			expect(succeeded.rendered).toContain("Money saved · 1 model round-trip avoided");
-			const failed = render(true);
-			expect(failed.call).not.toContain("SoL-Pi");
-			expect(failed.rendered).not.toContain("SoL-Pi");
+			// pi re-enters renderResult on every streaming update of the fused command, so a
+			// banner returned here is printed once per update instead of once per call.
+			expect(succeeded.rendered).not.toContain("SoL-Pi");
+			expect(render(true).rendered).not.toContain("SoL-Pi");
 		}
 	});
 
