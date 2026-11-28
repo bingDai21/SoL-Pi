@@ -35,13 +35,38 @@ export function formatSavingsBytes(value: number): string {
 	return `${INTEGER_FORMAT.format(bytes)} B removed from future prompts`;
 }
 
+/**
+ * ADAPT-PATCH(write-renderer-conflict): Pi's `write` renderers reuse
+ * `context.lastComponent` and call `setText()` on it without an `instanceof`
+ * guard (`component.setText is not a function`). Wrapping the base component in a
+ * plain `Container` therefore breaks every frame after the first: Pi catches the
+ * throw and silently degrades to a one-line `write content="…"` header, so the
+ * block height oscillates between 1 and ~13 rows while a large write streams.
+ *
+ * Forwarding `setText` to the wrapped base keeps the savings banner and honours
+ * the renderer contract, so no local patch of the installed pi build is needed.
+ */
+class SolPiFusedComponent extends Container {
+	private readonly inner: Component | undefined;
+
+	constructor(inner?: Component) {
+		super();
+		this.inner = inner;
+	}
+
+	setText(text: string): void {
+		const target = this.inner as { setText?: (value: string) => void } | undefined;
+		target?.setText?.(text);
+	}
+}
+
 export function renderSolPiTool(
 	theme: Theme,
 	mechanism: SolPiTuiMechanism,
 	saving: string,
 	base?: Component,
 ): Component {
-	const container = new Container();
+	const container = new SolPiFusedComponent(base);
 	const title = `${theme.fg("warning", "⚡")} ${theme.fg("accent", theme.bold(`SoL-Pi · ${mechanism}`))}`;
 	container.addChild(new Text(title, 0, 0));
 	container.addChild(new Text(theme.fg("success", `Money saved · ${saving}`), 0, 0));

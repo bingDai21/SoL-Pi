@@ -32,6 +32,8 @@ import { Type } from "typebox";
 import { resolveToolPath } from "./file-queue.ts";
 import { isNestedToolCallId, renderSolPiTool, showSolPiSavings } from "../../tui.ts";
 import { createThenRunSchema, runFusedMutation, type ThenRunInput, type ThenRunStatus } from "./then-run.ts";
+// ADAPT-PATCH(hashline-fusion): 锚点编辑（pi-hashline-edit）与 then_run 共存。
+import { getHashlineEditTemplate, installHashlineCompanionTools, keepThenRun } from "./hashline-bridge.ts";
 
 const EDIT_THEN_RUN_DESCRIPTION =
 	"Command to run next on this file after the edit succeeds — e.g. run, build, start/restart, install, or check it; optional timeout in seconds. Skipped if the edit fails; a non-zero exit is reported but keeps the edit.";
@@ -83,10 +85,16 @@ function showsSavingsBanner(thenRun: unknown, context: { readonly isError?: bool
 }
 
 export function createActionFusionExtension(options: ActionFusionOptions = {}): ExtensionFactory {
-	const baseEdit = memoizeByCwd((cwd: string) => createEditToolDefinition(cwd, options.editOptions));
+	// hashline 在时有锚点语义，没有时回落 Pi 内置 edit；显式 editOptions 仍以调用方为准。
+	const baseEdit = memoizeByCwd((cwd: string) => {
+		if (options.editOptions) return createEditToolDefinition(cwd, options.editOptions);
+		return getHashlineEditTemplate() ?? createEditToolDefinition(cwd);
+	});
 	const baseWrite = memoizeByCwd((cwd: string) => createWriteToolDefinition(cwd, options.writeOptions));
 
 	return (pi: ExtensionAPI) => {
+		// 必须在 baseEdit() 之前：模板解析依赖截获到的 hashline edit 定义。
+		installHashlineCompanionTools(pi);
 		const editTemplate = baseEdit(process.cwd());
 		const writeTemplate = baseWrite(process.cwd());
 
@@ -102,6 +110,8 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 		pi.registerTool<typeof editParameters, EditToolDetails | undefined>({
 			...editTemplate,
 			parameters: editParameters,
+			// ADAPT-PATCH(hashline-fusion): hashline 只归一化 path/edits，then_run 要在这层之外活下来。
+			prepareArguments: keepThenRun(editTemplate.prepareArguments),
 			async execute(toolCallId, input, signal, onUpdate, ctx) {
 				const { then_run, ...editInput } = input as typeof input & { then_run?: ThenRunInput };
 				const { result, status } = await runFusedMutation({
@@ -133,6 +143,8 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 		pi.registerTool<typeof writeParameters, undefined>({
 			...writeTemplate,
 			parameters: writeParameters,
+			// ADAPT-PATCH(hashline-fusion): 同上，内置 write 的归一化也不能吃掉 then_run。
+			prepareArguments: keepThenRun(writeTemplate.prepareArguments),
 			async execute(toolCallId, input, signal, onUpdate, ctx) {
 				const { then_run, ...writeInput } = input as typeof input & { then_run?: ThenRunInput };
 				const { result, status } = await runFusedMutation({
