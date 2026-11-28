@@ -52,16 +52,16 @@ describe("SoL-Pi TUI savings presentation", () => {
 		expect(formatSavingsBytes(78_200)).toBe("76.4 KiB removed from future prompts");
 	});
 
-	it("shows and clears a TUI-only notification and footer status", () => {
+	it("reports savings through the footer status instead of a transcript line", () => {
 		vi.useFakeTimers();
 		const { context, notify, setStatus } = uiContext("tui");
 
 		showSolPiSavings(context, "Online Context Compact", "84,026 context tokens removed");
 
-		expect(notify).toHaveBeenCalledWith(
-			"⚡ SoL-Pi · Online Context Compact\nMoney saved · 84,026 context tokens removed",
-			"info",
-		);
+		// A fused call already draws these two lines inside its own tool row; a second
+		// copy pushed through ui.notify lands in scrollback permanently, so one banner
+		// per call became a wall of them. The footer is the non-invasive channel.
+		expect(notify).not.toHaveBeenCalled();
 		expect(setStatus).toHaveBeenCalledWith(
 			"sol-pi-savings",
 			"⚡ Online Context Compact · 84,026 context tokens removed",

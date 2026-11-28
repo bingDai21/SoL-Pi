@@ -76,12 +76,17 @@ function announceSavings(status: ThenRunStatus, toolCallId: string, ctx: Extensi
 }
 
 /**
- * Show the savings banner on a fused call unless it settled as an error: a
- * failed or skipped command avoided no round-trip. Pi redraws the call row
- * with the settled `isError` as well, so both renderers drop it together.
+ * Show the savings banner on a fused call unless it *settled* as an error: a
+ * failed or skipped command avoided no round-trip. While the command is still
+ * streaming (`isPartial`) the banner stays put, so the row height does not flip
+ * between two and four lines on every update — pi diffs the row in place and an
+ * oscillating height is what turns one banner into a wall of them.
  */
-function showsSavingsBanner(thenRun: unknown, context: { readonly isError?: boolean }): boolean {
-	return Boolean(thenRun) && !context.isError;
+function showsSavingsBanner(
+	thenRun: unknown,
+	context: { readonly isError?: boolean; readonly isPartial?: boolean },
+): boolean {
+	return Boolean(thenRun) && !(context.isError && !context.isPartial);
 }
 
 export function createActionFusionExtension(options: ActionFusionOptions = {}): ExtensionFactory {

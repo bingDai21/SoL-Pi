@@ -91,8 +91,9 @@ export function showSolPiSavings(
 	saving: string,
 ): void {
 	if (context.mode !== "tui") return;
-	const message = `⚡ SoL-Pi · ${mechanism}\nMoney saved · ${saving}`;
-	context.ui.notify(message, "info");
+	// Footer status only. `ui.notify` appends a permanent line to the transcript, and
+	// a fused call already draws the same two lines inside its own tool row — so one
+	// banner per call turned scrollback into a wall of "Money saved" blocks.
 	context.ui.setStatus(STATUS_KEY, `⚡ ${mechanism} · ${saving}`);
 
 	const previous = statusTimers.get(context.ui);

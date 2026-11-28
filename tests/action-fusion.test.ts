@@ -240,7 +240,7 @@ describe("action fusion then_run", () => {
 		expect(text(result)).toContain("write check passed");
 	});
 
-	it("announces savings only after a fused command succeeds in TUI mode", async () => {
+	it("reports fused savings in the footer only, never as a transcript line", async () => {
 		const dir = await createTempDir();
 		const notify = vi.fn();
 		const setStatus = vi.fn();
@@ -256,9 +256,12 @@ describe("action fusion then_run", () => {
 			createContext(dir, { mode: "tui", hasUI: true, ui: { notify, setStatus } }),
 		);
 
-		expect(notify).toHaveBeenCalledWith(
-			"⚡ SoL-Pi · Action Fusion\nMoney saved · 1 model round-trip avoided",
-			"info",
+		// The banner lives in the tool row (asserted above); notify would append a
+		// second, permanent copy per fused call.
+		expect(notify).not.toHaveBeenCalled();
+		expect(setStatus).toHaveBeenCalledWith(
+			"sol-pi-savings",
+			"⚡ Action Fusion · 1 model round-trip avoided",
 		);
 	});
 
@@ -427,9 +430,12 @@ describe("action fusion then_run", () => {
 
 		expect(text(directResult)).toContain("[then_run:succeeded]\nok");
 		expect(text(nestedResult)).toContain("[then_run:succeeded]\nok");
-		expect(direct.notify).toHaveBeenCalledWith(
-			"⚡ SoL-Pi · Action Fusion\nMoney saved · 1 model round-trip avoided",
-			"info",
+		// Footer only: the row banner already reports it, and ui.notify would append a
+		// second permanent copy per fused call.
+		expect(direct.notify).not.toHaveBeenCalled();
+		expect(direct.setStatus).toHaveBeenCalledWith(
+			"sol-pi-savings",
+			"⚡ Action Fusion · 1 model round-trip avoided",
 		);
 		expect(nested.notify).not.toHaveBeenCalled();
 		expect(nested.setStatus).not.toHaveBeenCalled();
