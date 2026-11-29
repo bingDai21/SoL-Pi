@@ -30,7 +30,13 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { resolveToolPath } from "./file-queue.ts";
-import { isNestedToolCallId, renderSolPiTool, showSolPiSavings } from "../../tui.ts";
+import {
+	type FusedCallState,
+	isolateBaseLastComponent,
+	isNestedToolCallId,
+	showSolPiSavings,
+	wrapFusedCall,
+} from "../../tui.ts";
 import { createThenRunSchema, runFusedMutation, type ThenRunInput, type ThenRunStatus } from "./then-run.ts";
 // ADAPT-PATCH(hashline-fusion): 锚点编辑（pi-hashline-edit）与 then_run 共存。
 import { getHashlineEditTemplate, installHashlineCompanionTools, keepThenRun } from "./hashline-bridge.ts";
@@ -128,10 +134,13 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 				return result;
 			},
 			renderCall: (args, theme, context) => {
-				const base = baseEdit(context.cwd).renderCall!(args, theme, context);
-				return showsSavingsBanner(args.then_run)
-					? renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base)
-					: base;
+				const state = (context.state ?? {}) as FusedCallState;
+				const base = baseEdit(context.cwd).renderCall!(
+					args,
+					theme,
+					isolateBaseLastComponent(context, state),
+				);
+				return showsSavingsBanner(args.then_run) ? wrapFusedCall(theme, state, base) : base;
 			},
 			renderResult: (result, resultOptions, theme, context) => {
 				const base = baseEdit(context.cwd).renderResult!(result, resultOptions, theme, context);
@@ -160,10 +169,13 @@ export function createActionFusionExtension(options: ActionFusionOptions = {}): 
 				return result;
 			},
 			renderCall: (args, theme, context) => {
-				const base = baseWrite(context.cwd).renderCall!(args, theme, context);
-				return showsSavingsBanner(args.then_run)
-					? renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base)
-					: base;
+				const state = (context.state ?? {}) as FusedCallState;
+				const base = baseWrite(context.cwd).renderCall!(
+					args,
+					theme,
+					isolateBaseLastComponent(context, state),
+				);
+				return showsSavingsBanner(args.then_run) ? wrapFusedCall(theme, state, base) : base;
 			},
 			renderResult: (result, resultOptions, theme, context) => {
 				const base = baseWrite(context.cwd).renderResult!(result, resultOptions, theme, context);

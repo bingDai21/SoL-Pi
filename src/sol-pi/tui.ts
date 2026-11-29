@@ -74,6 +74,39 @@ export function renderSolPiTool(
 	return container;
 }
 
+export type FusedCallState = {
+	fusedBase?: Component;
+	fusedOuter?: Component;
+	fusedOuterFor?: Component;
+};
+
+/**
+ * Pi 流式期间会逐帧重入 `renderCall`，并把上一帧返回的组件作为 `context.lastComponent`
+ * 交回来。内置 edit/write 渲染器见到 `lastComponent instanceof Box` 就直接接管它，所以每帧
+ * 新造一个包装容器，会让内置渲染器把我们的容器当成自己的 call 组件、再被包一层 ——
+ * 横幅因此被一遍遍打印。这里把 base 的 lastComponent 换回它自己的组件：
+ * 只让 base 看到 base，包装容器只创建一次。
+ */
+export function isolateBaseLastComponent<T extends object>(
+	context: T,
+	state: FusedCallState,
+): T {
+	return state.fusedBase ? ({ ...context, lastComponent: state.fusedBase } as T) : context;
+}
+
+export function wrapFusedCall(
+	theme: Theme,
+	state: FusedCallState,
+	base: Component,
+): Component {
+	state.fusedBase = base;
+	if (state.fusedOuter && state.fusedOuterFor === base) return state.fusedOuter;
+	const outer = renderSolPiTool(theme, "Action Fusion", "1 model round-trip avoided", base);
+	state.fusedOuter = outer;
+	state.fusedOuterFor = base;
+	return outer;
+}
+
 /**
  * Whether a tool call was made by another tool through `ctx.executeTool()`,
  * such as a codemode script, rather than by the model. Pi 0.99+ gives such
