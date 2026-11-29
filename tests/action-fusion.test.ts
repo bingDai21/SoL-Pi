@@ -5,13 +5,19 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Component } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type BashOperations,
 	createBashToolDefinition,
 	type ExtensionAPI,
+	initTheme,
 	type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+
+// pi 1.7 的 write 渲染器在 renderCall 里就调用 highlightCode()，没有主题会抛
+// `Theme not initialized`；只是初始化一下，不启文件监听。
+initTheme("dark", false);
 import {
 	type ActionFusionOptions,
 	assertUnchangedBeforeCommand,
@@ -209,6 +215,37 @@ describe("action fusion then_run", () => {
 			// banner returned here is printed once per update instead of once per call.
 			expect(succeeded.rendered).not.toContain("SoL-Pi");
 			expect(render(true).rendered).not.toContain("SoL-Pi");
+		}
+	});
+
+	it("reuses the wrapper when renderCall is re-entered for the same row", () => {
+		const { edit, write } = loadFusedTools();
+		const cases = [
+			{
+				tool: write,
+				args: { path: "target.ts", content: "export {};\n", then_run: { command: "npm test" } },
+			},
+			{
+				tool: edit,
+				args: { path: "target.ts", edits: [{ oldText: "a", newText: "b" }], then_run: { command: "npm test" } },
+			},
+		];
+		for (const { tool, args } of cases) {
+			// pi 在流式期间逐帧重入 renderCall，并把上一帧的组件作为 lastComponent 交回；
+			// 内置渲染器会接管任何 Box 型 lastComponent，所以包装容器必须复用，否则每帧多套一层。
+			const state: Record<string, unknown> = {};
+			let lastComponent: Component | undefined;
+			let rendered = "";
+			for (let frame = 0; frame < 4; frame += 1) {
+				lastComponent = tool.renderCall!(args, plainTheme, {
+					args,
+					state,
+					lastComponent,
+					cwd: process.cwd(),
+				} as never) as Component;
+				rendered = componentText(lastComponent);
+			}
+			expect(rendered.match(/Money saved/gu)?.length).toBe(1);
 		}
 	});
 
