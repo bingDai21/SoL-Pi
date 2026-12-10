@@ -117,6 +117,21 @@ export function createObservation(message: ToolResultMessage, runtimeRoot: strin
 }
 
 /**
+ * `O_NOFOLLOW` is the whole guard on POSIX, and Node ignores it on Windows: the link is
+ * followed, `handle.stat()` then reports a regular file, and `obs_recall` serves bytes the
+ * object never held. Check the path itself, and keep POSIX's errno so callers that branch
+ * on `ELOOP` behave the same on both platforms.
+ */
+async function assertDirectObject(path: string): Promise<void> {
+	const stats = await lstat(path);
+	if (stats.isSymbolicLink() || !stats.isFile()) {
+		throw Object.assign(new Error(`Stored observation is not a direct regular file: ${path}`), {
+			code: "ELOOP",
+		});
+	}
+}
+
+/**
  * Write the payload to its content-addressed path, refusing symlinks and
  * verifying an existing object byte for byte before reusing it.
  */
@@ -134,6 +149,7 @@ export async function ensureStored(observation: Observation): Promise<void> {
 		await handle.writeFile(observation.text, { encoding: "utf8" });
 	} catch (error) {
 		if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") throw error;
+		await assertDirectObject(observation.filePath);
 		const existingHandle = await open(observation.filePath, READ_OBJECT_FLAGS);
 		try {
 			const existing = await existingHandle.stat();
@@ -215,6 +231,7 @@ export async function readRecallChunk(
 	offset: number,
 	limits: { readonly maxBytes: number; readonly maxLines: number },
 ): Promise<RecallChunk> {
+	await assertDirectObject(path);
 	const handle = await open(path, READ_OBJECT_FLAGS);
 	try {
 		const fileStats = await handle.stat();
