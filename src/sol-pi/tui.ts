@@ -124,9 +124,9 @@ export function showSolPiSavings(
 	saving: string,
 ): void {
 	if (context.mode !== "tui") return;
-	// Footer status only. `ui.notify` appends a permanent line to the transcript, and
-	// a fused call already draws the same two lines inside its own tool row — so one
-	// banner per call turned scrollback into a wall of "Money saved" blocks.
+	// 保留下游/其他机制依赖的 notify 契约（Luna Delegating、Observation Pack 等都靠它播报），
+	// 但它每次调用只发一次——真正造成刷屏的是 renderCall 逐帧重入，已在 wrapFusedCall 里修掉。
+	context.ui.notify(`⚡ SoL-Pi · ${mechanism}\nMoney saved · ${saving}`, "info");
 	context.ui.setStatus(STATUS_KEY, `⚡ ${mechanism} · ${saving}`);
 
 	const previous = statusTimers.get(context.ui);
